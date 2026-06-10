@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { getOrCreateAppConfig } from "@/lib/app-config";
+import { clampConcurrentStreamsSetting } from "@/lib/concurrent-stream-limit";
 import {
   CALIBRATION_SSE_MESSAGE,
   ensureUiModelCalibratedIfNeeded,
@@ -8,6 +9,8 @@ import {
   resolveNumCtxForUi,
 } from "@/lib/model-context-calibration";
 import { getProjectWorkspaceForUserChat, prependSystemMessages } from "@/lib/chat-system-context";
+import { userHadMemoriesInjected } from "@/lib/memory-proposal";
+import { userCreativityTemperature } from "@/lib/user-preference-prompt";
 import { serializeChatForClient } from "@/lib/chat-with-project";
 import { runDetailedWebSearchForMessage } from "@/lib/detailed-web-search";
 import { runWebSearchForMessage } from "@/lib/web-search-orchestrator";
@@ -72,7 +75,6 @@ import {
   endStream,
   getActiveStream,
   getLiveJobSnapshot,
-  globalActiveStreamCount,
   hasActiveStream,
   registerStream,
 } from "@/lib/stream-registry";
@@ -105,12 +107,6 @@ function concurrentStreamsLimitResponse() {
     }),
     { status: 409, headers: { "Content-Type": "application/json" } }
   );
-}
-
-function clampConcurrentStreamsSetting(n: number): number {
-  const x = Math.floor(Number(n));
-  if (!Number.isFinite(x)) return 4;
-  return Math.max(1, Math.min(8, x));
 }
 
 const attachmentSchema = z.object({
@@ -526,6 +522,7 @@ async function runNormalChatStreamGeneration(opts: {
   baseUrl: string;
   modelTrim: string;
   appCfg: import("@prisma/client").AppConfig;
+  fullUser: import("@prisma/client").User;
   manualSearch: boolean;
   detailedManualSearch: boolean;
   regenerateForceThinking: boolean;
@@ -551,9 +548,12 @@ async function runNormalChatStreamGeneration(opts: {
     autoSearchFrequency,
     lastUserPlainText,
     signal,
+    fullUser,
   } = opts;
   let messagesForOllama = opts.ollamaMessages;
   const ollamaKeepAlive = ollamaKeepAliveFromAppConfigMinutes(appCfg.ollamaModelKeepAliveMinutes);
+  const chatTemperature = userCreativityTemperature(fullUser);
+  const memoriesUsedForTurn = await userHadMemoriesInjected(fullUser.id);
 
   const send = (obj: Record<string, unknown>) => emitStreamEvent(chatId, obj);
 
@@ -691,7 +691,8 @@ async function runNormalChatStreamGeneration(opts: {
           modelTrim,
           lastUserPlainText,
           messagesForOllama,
-          numCtx
+          numCtx,
+          fullUser.searchResultsAmount
         );
         webSearchPersist = {
           queries: orch.queries,
@@ -745,7 +746,8 @@ async function runNormalChatStreamGeneration(opts: {
               ...(ev.error ? { error: ev.error } : {}),
               ...(ev.activity ? { activity: ev.activity } : {}),
             });
-          }
+          },
+          fullUser.searchResultsAmount
         );
         webSearchPersist = {
           mode: "detailed",
@@ -833,7 +835,7 @@ async function runNormalChatStreamGeneration(opts: {
       const ollamaRes = await ollamaChatStream(baseUrl, modelTrim, messagesForOllama, {
         keepAlive: ollamaKeepAlive,
         signal,
-        ollamaOptions: { num_ctx: numCtx },
+        ollamaOptions: { num_ctx: numCtx, temperature: chatTemperature },
         tools: activeTools,
         think: regenerateForceThinking && !isAnswerContinuation ? true : undefined,
       });
@@ -1108,7 +1110,8 @@ async function runNormalChatStreamGeneration(opts: {
             modelTrim,
             lastUserPlainText,
             messagesForOllama,
-            numCtx
+            numCtx,
+            fullUser.searchResultsAmount
           );
           webSearchPersist = {
             queries: orch.queries,
@@ -1273,6 +1276,7 @@ async function runNormalChatStreamGeneration(opts: {
               },
             }
           : {}),
+        ...(memoriesUsedForTurn && fullUser.memoryShowWhenUsed ? { memoriesUsed: true } : {}),
       };
 
       await prisma.message.update({
@@ -1301,7 +1305,7 @@ async function runNormalChatStreamGeneration(opts: {
         excerptForTitle = accumulated.trim().slice(0, 400);
       }
 
-      const shouldAutoTitle = assistantCountAfter === 1 && !regenerate;
+      const shouldAutoTitle = assistantCountAfter === 1 && !regenerate && fullUser.autoTitleChats;
 
       if (shouldAutoTitle) {
         const baseExcerpt = excerptForTitle.trim() || "Chat";
@@ -1586,21 +1590,20 @@ export async function POST(req: Request, ctx: Ctx) {
     } catch {
       previousMeta = {};
     }
-    if (
-      globalActiveStreamCount() >=
-      clampConcurrentStreamsSetting(appCfgExec.maxConcurrentChatStreams)
-    ) {
-      return concurrentStreamsLimitResponse();
-    }
-    try {
-      registerStream({
+    const execLimit = clampConcurrentStreamsSetting(appCfgExec.maxConcurrentChatStreams);
+    const execReg = registerStream(
+      {
         chatId,
         kind: "dr_execute",
         model: modelTrimExec,
         assistantMessageId: planId,
-      });
-    } catch {
-      return streamConflictResponse();
+      },
+      { maxGlobalActive: execLimit }
+    );
+    if (!execReg.ok) {
+      return execReg.reason === "concurrent_limit"
+        ? concurrentStreamsLimitResponse()
+        : streamConflictResponse();
     }
     const activeExec = getActiveStream(chatId);
     if (!activeExec) return streamConflictResponse();
@@ -1781,21 +1784,20 @@ export async function POST(req: Request, ctx: Ctx) {
   );
 
   if (wantDrPlan) {
-    if (
-      globalActiveStreamCount() >=
-      clampConcurrentStreamsSetting(appCfg.maxConcurrentChatStreams)
-    ) {
-      return concurrentStreamsLimitResponse();
-    }
-    try {
-      registerStream({
+    const planLimit = clampConcurrentStreamsSetting(appCfg.maxConcurrentChatStreams);
+    const planReg = registerStream(
+      {
         chatId,
         kind: "dr_plan",
         model: modelTrim,
         assistantMessageId: null,
-      });
-    } catch {
-      return streamConflictResponse();
+      },
+      { maxGlobalActive: planLimit }
+    );
+    if (!planReg.ok) {
+      return planReg.reason === "concurrent_limit"
+        ? concurrentStreamsLimitResponse()
+        : streamConflictResponse();
     }
     const activePlan = getActiveStream(chatId);
     if (!activePlan) return streamConflictResponse();
@@ -1862,16 +1864,10 @@ export async function POST(req: Request, ctx: Ctx) {
         numCtx,
         titleNumCtx,
         ollamaKeepAlive: planOllamaKeepAlive,
+        autoTitleChats: fullUser.autoTitleChats,
       });
     })();
     return createRegistrySseResponse(chatId, req.signal);
-  }
-
-  if (
-    globalActiveStreamCount() >=
-    clampConcurrentStreamsSetting(appCfg.maxConcurrentChatStreams)
-  ) {
-    return concurrentStreamsLimitResponse();
   }
 
   const assistantRow = await prisma.message.create({
@@ -1887,16 +1883,21 @@ export async function POST(req: Request, ctx: Ctx) {
     },
   });
 
-  try {
-    registerStream({
+  const chatLimit = clampConcurrentStreamsSetting(appCfg.maxConcurrentChatStreams);
+  const chatReg = registerStream(
+    {
       chatId,
       kind: "chat",
       model: modelTrim,
       assistantMessageId: assistantRow.id,
-    });
-  } catch {
+    },
+    { maxGlobalActive: chatLimit }
+  );
+  if (!chatReg.ok) {
     await prisma.message.delete({ where: { id: assistantRow.id } }).catch(() => {});
-    return streamConflictResponse();
+    return chatReg.reason === "concurrent_limit"
+      ? concurrentStreamsLimitResponse()
+      : streamConflictResponse();
   }
 
   const activeChat = getActiveStream(chatId);
@@ -1914,6 +1915,7 @@ export async function POST(req: Request, ctx: Ctx) {
     baseUrl,
     modelTrim,
     appCfg,
+    fullUser,
     manualSearch: wantSearch,
     detailedManualSearch: Boolean(detailedManualSearch && appCfg.webSearchEnabled),
     regenerateForceThinking: regForceThinking,

@@ -52,6 +52,7 @@ import { useComposerLayoutResetter } from "@/lib/chat-composer-autosize";
 import { takePendingFirstSend } from "@/lib/pending-first-send";
 import { useThreadOverlapProbe } from "@/lib/use-thread-overlap-probe";
 import { ChatComposerSection } from "@/components/chat/ChatComposerSection";
+import { MemoryComposerPrompt } from "@/components/chat/MemoryComposerPrompt";
 import {
   ChatMessageRow,
   LiveSearchPanel,
@@ -74,6 +75,9 @@ import { ModelPicker, type ModelRow } from "@/components/ModelPicker";
 import { AlertModal, ConfirmModal } from "@/components/UiModal";
 import { readResponseJson } from "@/lib/read-response-json";
 import { resolvePickedModelName } from "@/lib/resolve-picked-model-name";
+import { useUserSettingsContext } from "@/contexts/user-settings-context";
+import { notifyReplyFinished } from "@/lib/notification-service";
+import { requestMemoryExtractionAfterReply } from "@/lib/request-memory-extraction";
 
 type Msg = {
   id: string;
@@ -404,6 +408,21 @@ export function ChatRoom({
   >({});
   const [input, setInput] = useState("");
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [memoryComposer, setMemoryComposer] = useState<
+    | { phase: "idle" }
+    | { phase: "extracting" }
+    | { phase: "proposal"; content: string }
+    | { phase: "saved" }
+  >({ phase: "idle" });
+  const memoryExtractionGenRef = useRef(0);
+  const memorySavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (memorySavedTimerRef.current) clearTimeout(memorySavedTimerRef.current);
+    };
+  }, []);
+
   const activeStreamSnap = useActiveChatStreamSnapshot(chatId);
   const streaming = activeStreamSnap !== null;
   const bootingModel = activeStreamSnap?.bootingModel ?? false;
@@ -890,6 +909,39 @@ export function ChatRoom({
     [chatId]
   );
 
+  const settingsCtx = useUserSettingsContext();
+
+  const showMemorySavedPill = useCallback(() => {
+    setMemoryComposer({ phase: "saved" });
+    if (memorySavedTimerRef.current) clearTimeout(memorySavedTimerRef.current);
+    memorySavedTimerRef.current = setTimeout(() => {
+      setMemoryComposer({ phase: "idle" });
+      memorySavedTimerRef.current = null;
+    }, 2500);
+  }, []);
+
+  const dismissMemoryComposer = useCallback(() => {
+    memoryExtractionGenRef.current += 1;
+    setMemoryComposer({ phase: "idle" });
+  }, []);
+
+  const handleMemoryApprove = useCallback(
+    async (content: string) => {
+      memoryExtractionGenRef.current += 1;
+      try {
+        await fetch("/api/memories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content }),
+        });
+      } catch {
+        /* ignore */
+      }
+      showMemorySavedPill();
+    },
+    [showMemorySavedPill]
+  );
+
   const handleStreamDone = useCallback(
     (payload: { stats?: Record<string, unknown>; assistantMessageId?: string }) => {
       const assistantId =
@@ -909,8 +961,37 @@ export function ChatRoom({
           }
         );
       }
+      notifyReplyFinished(settingsCtx?.settings ?? null);
+
+      if (stats?.streamFailed === true || !assistantId) return;
+
+      const modelName =
+        typeof stats?.model === "string" && stats.model.trim() ? stats.model.trim() : modelRef.current.trim();
+
+      memoryExtractionGenRef.current += 1;
+      const extractionGen = memoryExtractionGenRef.current;
+      setMemoryComposer({ phase: "extracting" });
+
+      void requestMemoryExtractionAfterReply({
+        chatId,
+        assistantMessageId: assistantId,
+        model: modelName || undefined,
+        settings: settingsCtx?.settings ?? null,
+        onProposal: (content) => {
+          if (extractionGen !== memoryExtractionGenRef.current) return;
+          setMemoryComposer({ phase: "proposal", content });
+        },
+        onSaved: () => {
+          if (extractionGen !== memoryExtractionGenRef.current) return;
+          showMemorySavedPill();
+        },
+        onComplete: () => {
+          if (extractionGen !== memoryExtractionGenRef.current) return;
+          setMemoryComposer({ phase: "idle" });
+        },
+      });
     },
-    [capturePostSearchThinkingBridge]
+    [capturePostSearchThinkingBridge, chatId, showMemorySavedPill, settingsCtx?.settings]
   );
 
   const runStreamSend = useCallback(
@@ -1844,12 +1925,12 @@ export function ChatRoom({
               style={scrollSurfaceStyle}
             >
         <div
-          className={`chat-message-list mx-auto flex w-full max-w-3xl flex-col gap-12${(streaming || showFrozenBubble) ? ` ${CHAT_STREAMING_THREAD_PB_CLASS}` : ""}`}
+          className={`chat-message-list mx-auto flex w-full max-w-3xl flex-col${(streaming || showFrozenBubble) ? ` ${CHAT_STREAMING_THREAD_PB_CLASS}` : ""}`}
         >
           {messages.map((m) => {
             if (m.role === "user") {
               return (
-                <div key={m.id} data-chat-measure-block="" className="chat-message-enter mb-8 flex justify-end last:mb-0">
+                <div key={m.id} data-chat-measure-block="" className="chat-message-enter flex justify-end">
                   <UserMessageBubble
                     content={m.content}
                     attachmentsMeta={m.attachmentsMeta}
@@ -2102,6 +2183,20 @@ export function ChatRoom({
       </ChatTopMeasureShell>
 
       <ChatComposerSection
+        aboveComposer={
+          memoryComposer.phase !== "idle" ? (
+            <MemoryComposerPrompt
+              phase={memoryComposer.phase}
+              content={memoryComposer.phase === "proposal" ? memoryComposer.content : undefined}
+              onDeny={dismissMemoryComposer}
+              onApprove={
+                memoryComposer.phase === "proposal"
+                  ? () => void handleMemoryApprove(memoryComposer.content)
+                  : undefined
+              }
+            />
+          ) : null
+        }
         pendingFiles={pendingFiles}
         onRemovePending={(id) => setPendingFiles((x) => x.filter((y) => y.id !== id))}
         attachmentDisabled={streaming}

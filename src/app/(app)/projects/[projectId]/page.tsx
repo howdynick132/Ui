@@ -9,6 +9,7 @@ import { ProjectsTopBar } from "@/components/projects/ProjectsTopBar";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { ProjectDetailSkeleton } from "@/components/ui/Skeleton";
 import { ConfirmModal, PromptModal } from "@/components/UiModal";
+import { useUserSettingsContext } from "@/contexts/user-settings-context";
 import type { ChatListItem } from "@/lib/chat-time-sections";
 import { relativeSidebarTime } from "@/lib/chat-time-sections";
 
@@ -104,6 +105,7 @@ export default function ProjectOverviewPage() {
   const [deleteChatTarget, setDeleteChatTarget] = useState<{ id: string; title: string } | null>(
     null,
   );
+  const settingsCtx = useUserSettingsContext();
 
   const loadProject = useCallback(async () => {
     const cid = projectId;
@@ -226,9 +228,10 @@ export default function ProjectOverviewPage() {
     void loadChats();
   }, [loadChats]);
 
-  async function deleteChatConfirmed() {
-    if (!deleteChatTarget) return;
-    const id = deleteChatTarget.id;
+  async function deleteChatConfirmed(target?: { id: string; title: string } | null) {
+    const t = target ?? deleteChatTarget;
+    if (!t) return;
+    const id = t.id;
     const r = await fetch(`/api/chats/${id}`, { method: "DELETE" });
     if (r.ok) {
       window.dispatchEvent(new Event("chats:refresh"));
@@ -413,7 +416,12 @@ export default function ProjectOverviewPage() {
                               className="ui-menu-item ui-menu-item-danger"
                               onClick={() => {
                                 setActivityMenuChatId(null);
-                                setDeleteChatTarget({ id: c.id, title: c.title });
+                                const target = { id: c.id, title: c.title };
+                                if (settingsCtx?.settings?.confirmBeforeDeleteChats === false) {
+                                  void deleteChatConfirmed(target);
+                                } else {
+                                  setDeleteChatTarget(target);
+                                }
                               }}
                             >
                               Delete chat

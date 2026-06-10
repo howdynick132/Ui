@@ -179,6 +179,7 @@ export type ChatSsePayload = {
   durationMs?: number;
   /** Wire field for `phase: "live_snapshot"` (parsed into `snapshot`). */
   snapshot?: unknown;
+  content?: string;
 };
 
 export type ChatSseStartDetail = {
@@ -217,6 +218,7 @@ export type ChatSseHandlers = {
   onDelta: (full: string) => void;
   onTitle?: (title: string) => void;
   onDone?: (payload: { stats?: Record<string, unknown>; assistantMessageId?: string }) => void;
+  onMemoryProposal?: (content: string) => void;
   onError: (message: string) => void;
 };
 
@@ -376,6 +378,14 @@ export async function consumeChatMessageSse(
           if (payload.type === "error") {
             handlers.onError((payload.message as string) ?? "Stream error");
           }
+          if (
+            payload.type === "memory_proposal" &&
+            typeof payload.content === "string" &&
+            payload.content.trim() &&
+            handlers.onMemoryProposal
+          ) {
+            handlers.onMemoryProposal(payload.content.trim());
+          }
           if (payload.type === "done") {
             handlers.onDone?.({
               stats: payload.stats as Record<string, unknown> | undefined,
@@ -448,6 +458,14 @@ export async function consumeChatMessageSse(
       }
       if (payload.type === "error") {
         handlers.onError((payload.message as string) ?? "Stream error");
+      }
+      if (
+        payload.type === "memory_proposal" &&
+        typeof payload.content === "string" &&
+        payload.content.trim() &&
+        handlers.onMemoryProposal
+      ) {
+        handlers.onMemoryProposal(payload.content.trim());
       }
       if (payload.type === "done") {
         handlers.onDone?.({

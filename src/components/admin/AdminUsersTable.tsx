@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { UserAvatar } from "@/components/UserAvatar";
 import { ConfirmModal } from "@/components/UiModal";
 import { normalizeLoginIdentifier } from "@/lib/login-identifier";
 
@@ -30,6 +31,7 @@ type UserRow = {
   id: string;
   email: string;
   displayName: string | null;
+  profilePictureUrl?: string | null;
   isAdmin: boolean;
   createdAt: string;
   loginBlocked?: boolean;
@@ -315,6 +317,15 @@ export function AdminUsersTable() {
               <article key={u.id} className="ui-panel-card p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <UserAvatar
+                        userId={u.id}
+                        email={u.email}
+                        displayName={u.displayName}
+                        profilePictureUrl={u.profilePictureUrl}
+                        className="ui-avatar h-10 w-10 shrink-0 text-sm font-semibold"
+                      />
+                      <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase ${
@@ -342,6 +353,8 @@ export function AdminUsersTable() {
                     <p className="mt-2 text-xs text-[var(--muted)]">
                       Created {new Date(u.createdAt).toLocaleDateString()}
                     </p>
+                      </div>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -385,6 +398,13 @@ export function AdminUsersTable() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <UserAvatar
+                      userId={u.id}
+                      email={u.email}
+                      displayName={u.displayName}
+                      profilePictureUrl={u.profilePictureUrl}
+                      className="ui-avatar h-8 w-8 shrink-0 text-xs font-semibold"
+                    />
                     <span className="min-w-0 font-medium text-[var(--foreground)]">{accountDisplayLabel(u)}</span>
                     {accountLoginBadgeVisible(u) ? (
                       <button

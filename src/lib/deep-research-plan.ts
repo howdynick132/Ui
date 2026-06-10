@@ -1,3 +1,4 @@
+import { ollamaInferenceFetch } from "@/lib/ollama-inference-concurrency";
 import type { OllamaChatMessage } from "@/lib/ollama";
 import type { DeepResearchPlanItem } from "@/lib/deep-research-types";
 import {
@@ -317,7 +318,7 @@ Rules:
         { role: "user", content: userContent },
       ];
 
-      const res = await fetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
+      const res = await ollamaInferenceFetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

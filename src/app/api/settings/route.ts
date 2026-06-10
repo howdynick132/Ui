@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { getOrCreateAppConfig } from "@/lib/app-config";
 import { getSessionUser, hashPassword, verifyPassword } from "@/lib/auth";
-import { resolveEffectiveTheme } from "@/lib/theme";
+import { serializeUserSettings } from "@/lib/user-settings-serialize";
+import { USER_SETTINGS_SELECT } from "@/lib/user-settings-types";
 
-const themeSchema = z.enum(["light", "dark"]);
+const themeSchema = z.enum(["light", "dark", "system"]);
 
 const patchSchema = z.object({
   displayName: z.string().max(100).nullable().optional(),
@@ -17,6 +17,29 @@ const patchSchema = z.object({
   memoryEnabled: z.boolean().optional(),
   webSearchAutonomy: z.boolean().optional(),
   webSearchFrequency: z.enum(["less", "normal", "often"]).optional(),
+  timezone: z.string().max(80).nullable().optional(),
+  confirmBeforeDeleteChats: z.boolean().optional(),
+  assistantName: z.string().max(100).nullable().optional(),
+  responseStyle: z.enum(["friendly", "direct", "simple", "professional"]).optional(),
+  answerLength: z.enum(["short", "balanced", "detailed"]).optional(),
+  explainLevel: z.enum(["simple", "normal", "advanced"]).optional(),
+  creativity: z.enum(["precise", "balanced", "creative"]).optional(),
+  askFollowUpQuestions: z.enum(["often", "only_when_needed", "rarely"]).optional(),
+  avoidTechnicalWords: z.boolean().optional(),
+  summarizeLongAnswers: z.boolean().optional(),
+  autoTitleChats: z.boolean().optional(),
+  suggestedPrompts: z.boolean().optional(),
+  memoryAutoSave: z.boolean().optional(),
+  memoryAskBeforeSave: z.boolean().optional(),
+  memoryShowWhenUsed: z.boolean().optional(),
+  searchResultsAmount: z.enum(["few", "normal", "many"]).optional(),
+  showSourceLinks: z.boolean().optional(),
+  textSize: z.enum(["small", "normal", "large"]).optional(),
+  chatDensity: z.enum(["comfortable", "compact"]).optional(),
+  soundEffects: z.boolean().optional(),
+  notifyReplyFinished: z.boolean().optional(),
+  notifyDownloadReady: z.boolean().optional(),
+  notifyServerAttention: z.boolean().optional(),
 });
 
 export async function GET() {
@@ -25,34 +48,11 @@ export async function GET() {
 
   const fresh = await prisma.user.findUnique({
     where: { id: user.id },
-    select: {
-      email: true,
-      displayName: true,
-      defaultModel: true,
-      theme: true,
-      systemPrompt: true,
-      memoryEnabled: true,
-      webSearchAutonomy: true,
-      webSearchFrequency: true,
-    },
+    select: USER_SETTINGS_SELECT,
   });
   if (!fresh) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const appCfg = await getOrCreateAppConfig();
-  const resolvedTheme = resolveEffectiveTheme(fresh.theme, appCfg.defaultTheme);
-
-  return NextResponse.json({
-    email: fresh.email,
-    displayName: fresh.displayName,
-    defaultModel: fresh.defaultModel,
-    theme: fresh.theme,
-    systemPrompt: fresh.systemPrompt,
-    memoryEnabled: fresh.memoryEnabled,
-    webSearchAutonomy: fresh.webSearchAutonomy,
-    webSearchFrequency: fresh.webSearchFrequency,
-    resolvedTheme,
-    webSearchEnabled: appCfg.webSearchEnabled,
-  });
+  return NextResponse.json(await serializeUserSettings(fresh));
 }
 
 export async function PATCH(req: Request) {
@@ -76,41 +76,50 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Current password required" }, { status: 400 });
   }
 
-  const updates: {
-    displayName?: string | null;
-    defaultModel?: string | null;
-    passwordHash?: string;
-    theme?: string | null;
-    systemPrompt?: string | null;
-    memoryEnabled?: boolean;
-    webSearchAutonomy?: boolean;
-    webSearchFrequency?: string;
-  } = {};
+  const updates: Record<string, unknown> = {};
 
   if (data.displayName !== undefined) {
     updates.displayName = data.displayName === null ? null : data.displayName.trim() || null;
   }
   if (data.defaultModel !== undefined) {
-    updates.defaultModel =
-      data.defaultModel === null ? null : data.defaultModel.trim() || null;
+    updates.defaultModel = data.defaultModel === null ? null : data.defaultModel.trim() || null;
   }
-
-  if (data.theme !== undefined) {
-    updates.theme = data.theme === null ? null : data.theme;
-  }
+  if (data.theme !== undefined) updates.theme = data.theme === null ? null : data.theme;
   if (data.systemPrompt !== undefined) {
-    updates.systemPrompt =
-      data.systemPrompt === null ? null : data.systemPrompt.trim() || null;
+    updates.systemPrompt = data.systemPrompt === null ? null : data.systemPrompt.trim() || null;
   }
-  if (data.memoryEnabled !== undefined) {
-    updates.memoryEnabled = data.memoryEnabled;
+  if (data.memoryEnabled !== undefined) updates.memoryEnabled = data.memoryEnabled;
+  if (data.webSearchAutonomy !== undefined) updates.webSearchAutonomy = data.webSearchAutonomy;
+  if (data.webSearchFrequency !== undefined) updates.webSearchFrequency = data.webSearchFrequency;
+  if (data.timezone !== undefined) {
+    updates.timezone = data.timezone === null ? null : data.timezone.trim() || null;
   }
-  if (data.webSearchAutonomy !== undefined) {
-    updates.webSearchAutonomy = data.webSearchAutonomy;
+  if (data.confirmBeforeDeleteChats !== undefined) {
+    updates.confirmBeforeDeleteChats = data.confirmBeforeDeleteChats;
   }
-  if (data.webSearchFrequency !== undefined) {
-    updates.webSearchFrequency = data.webSearchFrequency;
+  if (data.assistantName !== undefined) {
+    updates.assistantName = data.assistantName === null ? null : data.assistantName.trim() || null;
   }
+  if (data.responseStyle !== undefined) updates.responseStyle = data.responseStyle;
+  if (data.answerLength !== undefined) updates.answerLength = data.answerLength;
+  if (data.explainLevel !== undefined) updates.explainLevel = data.explainLevel;
+  if (data.creativity !== undefined) updates.creativity = data.creativity;
+  if (data.askFollowUpQuestions !== undefined) updates.askFollowUpQuestions = data.askFollowUpQuestions;
+  if (data.avoidTechnicalWords !== undefined) updates.avoidTechnicalWords = data.avoidTechnicalWords;
+  if (data.summarizeLongAnswers !== undefined) updates.summarizeLongAnswers = data.summarizeLongAnswers;
+  if (data.autoTitleChats !== undefined) updates.autoTitleChats = data.autoTitleChats;
+  if (data.suggestedPrompts !== undefined) updates.suggestedPrompts = data.suggestedPrompts;
+  if (data.memoryAutoSave !== undefined) updates.memoryAutoSave = data.memoryAutoSave;
+  if (data.memoryAskBeforeSave !== undefined) updates.memoryAskBeforeSave = data.memoryAskBeforeSave;
+  if (data.memoryShowWhenUsed !== undefined) updates.memoryShowWhenUsed = data.memoryShowWhenUsed;
+  if (data.searchResultsAmount !== undefined) updates.searchResultsAmount = data.searchResultsAmount;
+  if (data.showSourceLinks !== undefined) updates.showSourceLinks = data.showSourceLinks;
+  if (data.textSize !== undefined) updates.textSize = data.textSize;
+  if (data.chatDensity !== undefined) updates.chatDensity = data.chatDensity;
+  if (data.soundEffects !== undefined) updates.soundEffects = data.soundEffects;
+  if (data.notifyReplyFinished !== undefined) updates.notifyReplyFinished = data.notifyReplyFinished;
+  if (data.notifyDownloadReady !== undefined) updates.notifyDownloadReady = data.notifyDownloadReady;
+  if (data.notifyServerAttention !== undefined) updates.notifyServerAttention = data.notifyServerAttention;
 
   if (data.newPassword) {
     const full = await prisma.user.findUnique({ where: { id: user.id } });
@@ -125,38 +134,11 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "No changes" }, { status: 400 });
   }
 
-  await prisma.user.update({
+  const updated = await prisma.user.update({
     where: { id: user.id },
     data: updates,
+    select: USER_SETTINGS_SELECT,
   });
 
-  const updated = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: {
-      email: true,
-      displayName: true,
-      defaultModel: true,
-      theme: true,
-      systemPrompt: true,
-      memoryEnabled: true,
-      webSearchAutonomy: true,
-      webSearchFrequency: true,
-    },
-  });
-
-  const appCfg = await getOrCreateAppConfig();
-  const resolvedTheme = resolveEffectiveTheme(updated!.theme, appCfg.defaultTheme);
-
-  return NextResponse.json({
-    ok: true,
-    email: updated!.email,
-    displayName: updated!.displayName,
-    defaultModel: updated!.defaultModel,
-    theme: updated!.theme,
-    systemPrompt: updated!.systemPrompt,
-    memoryEnabled: updated!.memoryEnabled,
-    webSearchAutonomy: updated!.webSearchAutonomy,
-    webSearchFrequency: updated!.webSearchFrequency,
-    resolvedTheme,
-  });
+  return NextResponse.json({ ok: true, ...(await serializeUserSettings(updated)) });
 }

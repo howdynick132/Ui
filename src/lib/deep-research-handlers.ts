@@ -101,6 +101,7 @@ export type DeepResearchPlanParams = {
   titleNumCtx: number;
   /** Ollama `keep_alive` for plan generation and title (from admin minutes). */
   ollamaKeepAlive: string;
+  autoTitleChats: boolean;
 };
 
 export async function runDeepResearchPlan(params: DeepResearchPlanParams): Promise<void> {
@@ -117,6 +118,7 @@ export async function runDeepResearchPlan(params: DeepResearchPlanParams): Promi
     numCtx,
     titleNumCtx,
     ollamaKeepAlive,
+    autoTitleChats,
   } = params;
 
   const send = (obj: Record<string, unknown>) => emitStreamEvent(registryChatId, obj);
@@ -222,7 +224,7 @@ export async function runDeepResearchPlan(params: DeepResearchPlanParams): Promi
           excerptForTitle = lastUser?.content?.trim() ?? "";
         }
 
-        const shouldAutoTitle = assistantCountAfter === 1;
+        const shouldAutoTitle = assistantCountAfter === 1 && autoTitleChats;
 
         if (shouldAutoTitle) {
           const baseExcerpt = excerptForTitle.trim() || "Chat";

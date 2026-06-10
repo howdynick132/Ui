@@ -497,7 +497,8 @@ export async function runDetailedWebSearchForMessage(
   userMessage: string,
   conversationMessages: OllamaChatMessage[] | undefined,
   numCtx: number,
-  onProgress?: (event: DetailedSearchProgressEvent) => void
+  onProgress?: (event: DetailedSearchProgressEvent) => void,
+  userSearchResultsAmount?: string | null
 ): Promise<DetailedWebSearchResult> {
   const keepAlive = ollamaKeepAliveFromAppConfigMinutes(cfg.ollamaModelKeepAliveMinutes);
   const conversationContext = formatMessagesForSearchContext(conversationMessages);
@@ -507,7 +508,9 @@ export async function runDetailedWebSearchForMessage(
     conversationContext,
   };
 
-  const globalLimit = webSearchResultLimit(cfg.webSearchAmount ?? "normal");
+  const globalLimit = webSearchResultLimit(
+    userSearchResultsAmount ?? cfg.webSearchAmount ?? "normal"
+  );
   const perRoundCap = Math.min(10, Math.max(5, globalLimit));
 
   const rounds: DetailedSearchRound[] = [];

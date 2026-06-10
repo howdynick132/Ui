@@ -2,12 +2,19 @@ import type { User } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { getOrCreateAppConfig } from "@/lib/app-config";
 import type { OllamaChatMessage } from "@/lib/ollama";
+import { buildUserPreferenceAddendum } from "@/lib/user-preference-prompt";
 
 const MEMORY_FETCH_LIMIT = 50;
 
 /** Injected at the top of every stacked system prompt at request time. */
-export function formatCurrentDateTimeForSystemPrompt(now: Date = new Date()): string {
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+export function formatCurrentDateTimeForSystemPrompt(
+  now: Date = new Date(),
+  timeZoneOverride?: string | null
+): string {
+  const timeZone =
+    timeZoneOverride?.trim() ||
+    Intl.DateTimeFormat().resolvedOptions().timeZone ||
+    "UTC";
   const human = new Intl.DateTimeFormat("en-US", {
     weekday: "long",
     year: "numeric",
@@ -84,7 +91,7 @@ export async function buildStackedSystemText(
   user: User,
   options?: SystemStackOptions
 ): Promise<string> {
-  const parts: string[] = [formatCurrentDateTimeForSystemPrompt()];
+  const parts: string[] = [formatCurrentDateTimeForSystemPrompt(new Date(), user.timezone)];
 
   const app = await getOrCreateAppConfig();
   const globalPrompt = app.globalSystemPrompt?.trim();
@@ -92,6 +99,9 @@ export async function buildStackedSystemText(
 
   const userPrompt = user.systemPrompt?.trim();
   if (userPrompt) parts.push(userPrompt);
+
+  const prefAddendum = buildUserPreferenceAddendum(user);
+  if (prefAddendum) parts.push(prefAddendum);
 
   const ws = options?.projectWorkspace;
   if (ws) {

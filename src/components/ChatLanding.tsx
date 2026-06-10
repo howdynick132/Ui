@@ -20,6 +20,7 @@ import {
 import { GetModelsModal } from "@/components/GetModelsModal";
 import { storePendingFirstSend } from "@/lib/pending-first-send";
 import { useShellUser } from "@/contexts/shell-user-context";
+import { useUserSettingsContext } from "@/contexts/user-settings-context";
 import { ChatTopMeasureShell } from "@/components/ChatTopChrome";
 import { MobileNavMenuButton } from "@/components/MobileNavMenuButton";
 import { ModelPicker, type ModelRow } from "@/components/ModelPicker";
@@ -228,10 +229,16 @@ export function ChatLanding() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { resetLayout, layoutResetKey } = useComposerLayoutResetter();
   const shellUser = useShellUser();
+  const settingsCtx = useUserSettingsContext();
+  const showSuggestions = settingsCtx?.settings?.suggestedPrompts !== false;
 
   useEffect(() => {
-    setSuggestedPicks(pickRandomSuggestions(SUGGESTION_POOL, 3));
-  }, []);
+    if (showSuggestions) {
+      setSuggestedPicks(pickRandomSuggestions(SUGGESTION_POOL, 3));
+    } else {
+      setSuggestedPicks([]);
+    }
+  }, [showSuggestions]);
 
   useEffect(() => {
     void (async () => {
@@ -484,28 +491,30 @@ export function ChatLanding() {
                   layoutResetKey={layoutResetKey}
                 />
               </div>
-              <div className="landing-suggestions mt-6 w-full">
-                <div className="landing-suggestions-label">Suggested</div>
-                <ul className="landing-suggestions-list" aria-busy={suggestedPicks.length < 3}>
-                  {SUGGESTION_SLOT_KEYS.map((slot) => {
-                    const st = suggestedPicks[slot] ?? "";
-                    return (
-                      <li key={slot}>
-                        <button
-                          type="button"
-                          disabled={!modelTrim || !st || starting}
-                          onClick={() => {
-                            if (st) setInput(st);
-                          }}
-                          className="suggestion-chip disabled:opacity-40"
-                        >
-                          {st || <span className="text-transparent select-none">&#8203;</span>}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
+              {showSuggestions ? (
+                <div className="landing-suggestions mt-6 w-full">
+                  <div className="landing-suggestions-label">Suggested</div>
+                  <ul className="landing-suggestions-list" aria-busy={suggestedPicks.length < 3}>
+                    {SUGGESTION_SLOT_KEYS.map((slot) => {
+                      const st = suggestedPicks[slot] ?? "";
+                      return (
+                        <li key={slot}>
+                          <button
+                            type="button"
+                            disabled={!modelTrim || !st || starting}
+                            onClick={() => {
+                              if (st) setInput(st);
+                            }}
+                            className="suggestion-chip disabled:opacity-40"
+                          >
+                            {st || <span className="text-transparent select-none">&#8203;</span>}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
             </div>
           </div>
             </div>

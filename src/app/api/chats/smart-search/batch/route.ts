@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { getOrCreateAppConfig } from "@/lib/app-config";
 import { ensureUiModelCalibratedIfNeeded, resolveNumCtxForUi } from "@/lib/model-context-calibration";
+import { ollamaInferenceFetch } from "@/lib/ollama-inference-concurrency";
 import {
   effectiveOllamaBase,
   ensureOllamaModelReadyOrThrow,
@@ -174,7 +175,7 @@ Return ONLY: {"exact":[...],"similar":[...]} using 1..${n} only.`;
       keep_alive: ollamaKeepAlive,
     };
     if (think) body.think = think;
-    return fetch(`${base.replace(/\/$/, "")}/api/chat`, {
+    return ollamaInferenceFetch(`${base.replace(/\/$/, "")}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

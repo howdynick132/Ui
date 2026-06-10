@@ -6,7 +6,8 @@ import { createPortal } from "react-dom";
 import { useAccountMenuWithConfirm } from "@/components/ui/AccountMenu";
 import { SidebarPrimaryNavButton, SIDEBAR_PRIMARY_NAV, type SidebarPrimaryNavKey } from "@/components/SidebarPrimaryNav";
 import { SidebarPanelIcon } from "@/components/sidebar-icons";
-import { sidebarAccountInitials } from "@/lib/sidebarAccountInitials";
+import { UserAvatar } from "@/components/UserAvatar";
+import { useUserSettingsContext } from "@/contexts/user-settings-context";
 import type { ShellUser } from "./AppShell";
 
 export function SidebarRail({
@@ -24,6 +25,7 @@ export function SidebarRail({
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const account = useAccountMenuWithConfirm(onOpenSettings);
+  const settingsCtx = useUserSettingsContext();
   const [menuLayout, setMenuLayout] = useState<{
     left: number;
     bottom: number;
@@ -160,9 +162,15 @@ export function SidebarRail({
           title={user.displayName || user.email}
           aria-label="Account menu"
           aria-expanded={menuOpen}
-          className="ui-avatar h-10 w-10 p-0 text-sm font-semibold transition hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)]"
+          className="p-0 transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)]"
         >
-          {sidebarAccountInitials(user.displayName, user.email)}
+          <UserAvatar
+            userId={user.id}
+            email={user.email}
+            displayName={user.displayName}
+            profilePictureUrl={settingsCtx?.settings?.profilePictureUrl}
+            className="ui-avatar h-10 w-10 text-sm font-semibold"
+          />
         </button>
       </div>
 

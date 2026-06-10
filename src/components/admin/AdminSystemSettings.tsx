@@ -81,7 +81,10 @@ export function AdminSystemSettings({
           ollamaModelKeepAliveMinutes: cfg.ollamaModelKeepAliveMinutes,
         }),
       });
-      const j1 = (await r1.json()) as SystemCfg & { error?: string };
+      const j1 = (await r1.json()) as SystemCfg & {
+        error?: string;
+        ollamaConcurrency?: { applied: boolean; parallel: number; local: boolean; error?: string };
+      };
       if (!r1.ok) {
         return { ok: false, error: j1.error ?? "Save failed" };
       }
@@ -91,6 +94,12 @@ export function AdminSystemSettings({
         maxConcurrentChatStreams: j1.maxConcurrentChatStreams ?? 4,
         ollamaModelKeepAliveMinutes: j1.ollamaModelKeepAliveMinutes ?? 5,
       });
+      if (j1.ollamaConcurrency?.local && !j1.ollamaConcurrency.applied && j1.ollamaConcurrency.error) {
+        return {
+          ok: false,
+          error: `Saved app limit, but Ollama was not updated: ${j1.ollamaConcurrency.error}`,
+        };
+      }
 
       const r2 = await fetch("/api/admin/system/auto-reboot", {
         method: "PATCH",
@@ -250,7 +259,9 @@ export function AdminSystemSettings({
       <section>
         <h2 className="text-base font-semibold text-[var(--foreground)]">Concurrency</h2>
         <p className="mt-1 text-sm text-[var(--muted)]">
-          Maximum number of chats that can stream a model response at the same time (1–8).
+          Maximum number of chats that can stream at once (1–8). On local Ollama, saving also sets{" "}
+          <code className="rounded bg-[var(--surface)] px-1 text-xs">OLLAMA_NUM_PARALLEL</code> and
+          restarts the service so the backend matches this limit.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <input

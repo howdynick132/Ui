@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getOrCreateAppConfig, invalidateAppConfigCache } from "@/lib/app-config";
+import { applyOllamaNumParallelFromAdmin } from "@/lib/ollama-system-config";
 import { getModelSelectorHiddenFromDb } from "@/lib/model-selector-visibility";
 import prisma from "@/lib/prisma";
 import { searxngHealth } from "@/lib/searxng-client";
@@ -170,6 +171,13 @@ export async function PATCH(req: Request) {
   }
 
   invalidateAppConfigCache();
+
+  let ollamaConcurrency: Awaited<ReturnType<typeof applyOllamaNumParallelFromAdmin>> | null =
+    null;
+  if (rest.maxConcurrentChatStreams !== undefined) {
+    ollamaConcurrency = await applyOllamaNumParallelFromAdmin(rest.maxConcurrentChatStreams);
+  }
+
   const cfg = await getOrCreateAppConfig();
   const hiddenNames = await getModelSelectorHiddenFromDb();
   const probeUrl = await resolveReachableSearxngBaseUrl(cfg);
@@ -197,5 +205,6 @@ export async function PATCH(req: Request) {
     developerOllamaProxyEnabled: cfg.developerOllamaProxyEnabled,
     developerOllamaProxyLanOnly: true,
     developerOllamaProxyMaxConcurrent: cfg.developerOllamaProxyMaxConcurrent,
+    ...(ollamaConcurrency ? { ollamaConcurrency } : {}),
   });
 }

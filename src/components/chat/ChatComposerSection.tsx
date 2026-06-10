@@ -6,7 +6,7 @@ import { ComposerToolChips } from "@/components/chat/ComposerToolChips";
 import { SendArrowIcon } from "@/components/ui/ComposerIcons";
 import { useChatComposer } from "@/lib/chat-composer-autosize";
 import type { ArmWebSearchMode } from "@/lib/web-search-mode";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 /** Gray ring, white inner disc, dark square — composer stop control. */
 function ComposerStopGlyph() {
@@ -43,6 +43,7 @@ export type ChatComposerSectionProps = {
   onStopStreaming: () => void;
   canSend: boolean;
   layoutResetKey?: number;
+  aboveComposer?: ReactNode;
 };
 
 export function ChatComposerSection({
@@ -69,6 +70,7 @@ export function ChatComposerSection({
   onStopStreaming,
   canSend,
   layoutResetKey = 0,
+  aboveComposer,
 }: ChatComposerSectionProps) {
   const forceExpanded = Boolean(armWebSearchMode) || armDeepResearch;
   const { textareaRef, expanded, textareaScrollY, shellRef } = useChatComposer(input, {
@@ -113,7 +115,8 @@ export function ChatComposerSection({
 
   return (
     <div className="shrink-0 bg-[var(--background)] px-3 py-4 sm:px-4">
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
+        {aboveComposer}
         <ChatComposerFrame
           shellRef={shellRef}
           expanded={expanded}

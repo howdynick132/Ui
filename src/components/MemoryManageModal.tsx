@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmModal } from "@/components/UiModal";
 import { IconSearch } from "@/components/settings-icons";
+import { ModalCloseButton } from "@/components/ui/ModalCloseButton";
 
 type MemoryRow = { id: string; content: string; createdAt: string };
 
@@ -138,22 +139,17 @@ export function MemoryManageModal({
         role="dialog"
         aria-modal
         aria-label="Memory"
-        className="flex max-h-[min(560px,85vh)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--sidebar-border)] bg-[var(--inset)] shadow-2xl"
+        className="relative flex max-h-[min(560px,85vh)] w-full max-w-lg flex-col overflow-visible rounded-2xl border border-[var(--sidebar-border)] bg-[var(--inset)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
+        <ModalCloseButton placement="floating" onClick={onClose} />
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
         <div className="flex items-center justify-between border-b border-[var(--sidebar-border)] px-5 py-4">
-          <div className="flex items-baseline gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
             <h2 className="text-lg font-semibold text-[var(--foreground)]">Memory</h2>
             <span className="text-sm text-[var(--muted)]">{filteredCount}</span>
           </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]"
-          >
-            ×
-          </button>
+          <ModalCloseButton placement="inline" onClick={onClose} />
         </div>
 
         <div className="flex items-center gap-2 border-b border-[var(--sidebar-border)] px-4 py-3">
@@ -251,7 +247,7 @@ export function MemoryManageModal({
             Add Memory
           </button>
         </div>
-      </div>
+        </div>
 
       <ConfirmModal
         open={clearConfirmOpen}
@@ -300,6 +296,7 @@ export function MemoryManageModal({
           </div>
         </div>
       ) : null}
+      </div>
     </div>,
     document.body
   );

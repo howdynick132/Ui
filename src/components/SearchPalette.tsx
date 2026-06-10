@@ -17,6 +17,7 @@ import { ConfirmModal } from "@/components/UiModal";
 import type { PullJobDTO } from "@/components/admin/AdminModelsPanel";
 import { InlinePullProgress } from "@/components/GetModelsModal";
 import { useShellUser } from "@/contexts/shell-user-context";
+import { useUserSettingsContext } from "@/contexts/user-settings-context";
 import {
   type ChatListItem,
   groupChatsByTimeSection,
@@ -391,6 +392,7 @@ export function SearchPalette({
   /** Resolved server-side; matches `SMART_SEARCH_MODEL` when set. */
   const [smartSearchOllamaModel, setSmartSearchOllamaModel] = useState<string>(SMART_SEARCH_DEFAULT_MODEL_NAME);
   const shellUser = useShellUser();
+  const settingsCtx = useUserSettingsContext();
   const isAdmin = Boolean(shellUser?.isAdmin);
 
   const canCancelPullJob = useCallback(
@@ -1058,8 +1060,8 @@ export function SearchPalette({
     onClose();
   }
 
-  async function confirmDelete() {
-    const t = deleteTarget;
+  async function confirmDelete(target?: ChatListItem | null) {
+    const t = target ?? deleteTarget;
     if (!t) return;
     await fetch(`/api/chats/${t.id}`, { method: "DELETE" });
     window.dispatchEvent(new Event("chats:refresh"));
@@ -1403,7 +1405,13 @@ export function SearchPalette({
                 type="button"
                 title="Delete chat"
                 aria-label="Delete chat"
-                onClick={() => setDeleteTarget(selectedChat)}
+                onClick={() => {
+                  if (settingsCtx?.settings?.confirmBeforeDeleteChats === false) {
+                    void confirmDelete(selectedChat);
+                  } else {
+                    setDeleteTarget(selectedChat);
+                  }
+                }}
                 className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-[var(--destructive-bg)] hover:text-[var(--error-fg)]"
               >
                 <TrashIcon />

@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import type { PullJobDTO } from "@/components/admin/AdminModelsPanel";
 import { ConfirmModal } from "@/components/UiModal";
 import { useShellUser } from "@/contexts/shell-user-context";
+import { useUserSettingsContext } from "@/contexts/user-settings-context";
+import { notifyDownloadReady } from "@/lib/notification-service";
 import { normalizeLoginIdentifier } from "@/lib/login-identifier";
 import { RECOMMENDED_OLLAMA_PULL_MODEL_NAME_SET } from "@/lib/recommended-ollama-models";
 import { readResponseJson } from "@/lib/read-response-json";
@@ -247,8 +249,12 @@ export function GetModelsModal({
   const [deleteConfirmName, setDeleteConfirmName] = useState<string | null>(null);
   const [deletingName, setDeletingName] = useState<string | null>(null);
   const prevActiveCount = useRef(0);
+  const notifiedCompletedJobs = useRef(new Set<string>());
 
   const shellUser = useShellUser();
+  const settingsCtx = useUserSettingsContext();
+  const settingsRef = useRef(settingsCtx?.settings ?? null);
+  settingsRef.current = settingsCtx?.settings ?? null;
   const isAdmin = Boolean(shellUser?.isAdmin);
 
   const canCancelPullJob = useCallback(
@@ -273,6 +279,11 @@ export function GetModelsModal({
       }>(r, {});
       if (!r.ok) return;
       setActiveJobs(d.active ?? []);
+      for (const job of d.recent ?? []) {
+        if (job.status !== "completed" || notifiedCompletedJobs.current.has(job.id)) continue;
+        notifiedCompletedJobs.current.add(job.id);
+        notifyDownloadReady(settingsRef.current, job.modelName);
+      }
     } catch {
       /* ignore */
     }
@@ -281,6 +292,7 @@ export function GetModelsModal({
   useEffect(() => {
     if (!open) return;
     prevActiveCount.current = 0;
+    notifiedCompletedJobs.current.clear();
     void loadJobs();
     const t = window.setInterval(() => void loadJobs(), 1500);
     return () => clearInterval(t);

@@ -23,6 +23,7 @@ export { resolveLiveThinkingSegments };
 import { RegenerateIcon } from "@/components/ui/ComposerIcons";
 import { RegenerateMenu, type RegenerateOptions } from "@/components/chat/RegenerateMenu";
 import { memo, useRef, type RefObject } from "react";
+import { useUserSettingsContext } from "@/contexts/user-settings-context";
 
 export type { RegenerateOptions };
 export type RegenerateStyle = RegenerateOptions["style"];
@@ -168,12 +169,14 @@ function DetailedSearchRoundsBody({
   error,
   isComplete,
   activity,
+  showSourceLinks = true,
 }: {
   rounds: DetailedSearchRound[];
   siteCount?: number;
   error?: string;
   isComplete: boolean;
   activity?: DetailedSearchActivity;
+  showSourceLinks?: boolean;
 }) {
   return (
     <>
@@ -189,7 +192,7 @@ function DetailedSearchRoundsBody({
               ))}
             </ul>
           ) : null}
-          {r.sources.length ? (
+          {showSourceLinks && r.sources.length ? (
             <ul className="space-y-0.5">
               {r.sources.map((s) => (
                 <li key={s.url}>
@@ -616,12 +619,19 @@ function ChatMessageRowInner({
       (streamSearch?.status === "running" ||
         !hasSubstantiveAnswerContent(answerBodyAfterIntro))
   );
+  const settingsCtx = useUserSettingsContext();
+  const showSourceLinks = settingsCtx?.settings?.showSourceLinks !== false;
 
   return (
     <div data-chat-measure-block="" className="chat-message-enter">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="chat-assistant-model-name">{rowModel}</span>
+          {rowMeta?.memoriesUsed === true ? (
+            <span className="rounded-full bg-[var(--control-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--muted)]">
+              Used saved memory
+            </span>
+          ) : null}
         </div>
         {streamInterrupted ? (
           <p className="mt-2 text-xs text-[var(--warning-fg)]">
@@ -764,6 +774,7 @@ function ChatMessageRowInner({
                     error={ws.error}
                     isComplete
                     activity={undefined}
+                    showSourceLinks={showSourceLinks}
                   />
                 ) : (
                   <>

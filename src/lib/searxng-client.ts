@@ -188,8 +188,10 @@ export async function searxngSearch(params: SearxngSearchParams): Promise<Searxn
 export function webSearchResultLimit(amount: string): number {
   switch (amount) {
     case "less":
+    case "few":
       return 5;
     case "more":
+    case "many":
       return 18;
     default:
       return 10;

@@ -1,4 +1,5 @@
 import type { AppConfig } from "@prisma/client";
+import { ollamaInferenceFetch } from "@/lib/ollama-inference-concurrency";
 import type { OllamaChatMessage } from "@/lib/ollama";
 import type { DeepResearchPlanItem } from "@/lib/deep-research-types";
 import { SEARCH_QUERY_CONTEXT_RELEVANCE_RULES } from "@/lib/search-query-conversation-context";
@@ -321,7 +322,7 @@ Rules:
   ];
 
   try {
-    const res = await fetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
+    const res = await ollamaInferenceFetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -433,7 +434,7 @@ If the digest lists fewer than about four distinct useful sources, usually answe
   ];
 
   try {
-    const res = await fetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
+    const res = await ollamaInferenceFetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -495,7 +496,7 @@ Rules:
   ];
 
   try {
-    const res = await fetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
+    const res = await ollamaInferenceFetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -749,7 +750,7 @@ async function runSummarizePass(
     mode === "default" ? 1024 : mode === "remedial" ? 1150 : mode === "rewrite" ? 1400 : 960;
 
   for (let attempt = 0; attempt < totalAttempts; attempt++) {
-    const res = await fetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
+    const res = await ollamaInferenceFetch(`${ollamaBase.replace(/\/$/, "")}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

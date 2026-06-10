@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAccountMenuWithConfirm } from "@/components/ui/AccountMenu";
 import { ConfirmModalPill } from "@/components/UiModal";
+import { UserAvatar } from "@/components/UserAvatar";
 import { useShellUser } from "@/contexts/shell-user-context";
-import { sidebarAccountInitials } from "@/lib/sidebarAccountInitials";
+import { useUserSettingsContext } from "@/contexts/user-settings-context";
 
 export function HeaderAccountMenu() {
   const user = useShellUser();
@@ -21,6 +22,7 @@ export function HeaderAccountMenu() {
   const account = useAccountMenuWithConfirm(() => {
     window.dispatchEvent(new Event("settings:open"));
   });
+  const settingsCtx = useUserSettingsContext();
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -78,9 +80,15 @@ export function HeaderAccountMenu() {
           aria-label="Account menu"
           aria-expanded={menuOpen}
           aria-haspopup="menu"
-          className="ui-icon-button ui-avatar h-9 w-9 text-xs font-semibold focus-visible:outline-none"
+          className="ui-icon-button p-0 focus-visible:outline-none"
         >
-          {sidebarAccountInitials(user.displayName, user.email)}
+          <UserAvatar
+            userId={user.id}
+            email={user.email}
+            displayName={user.displayName}
+            profilePictureUrl={settingsCtx?.settings?.profilePictureUrl}
+            className="ui-avatar h-9 w-9 text-xs font-semibold"
+          />
         </button>
       </div>
 

@@ -19,7 +19,8 @@ import {
   isChatStreamActive,
   useActiveChatStreamPresenceGeneration,
 } from "@/lib/active-chat-stream-store";
-import { sidebarAccountInitials } from "@/lib/sidebarAccountInitials";
+import { UserAvatar } from "@/components/UserAvatar";
+import { useUserSettingsContext } from "@/contexts/user-settings-context";
 import type { ShellUser } from "./AppShell";
 
 function ChatRowMoreIcon({ className }: { className?: string }) {
@@ -75,6 +76,7 @@ export function Sidebar({
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const account = useAccountMenuWithConfirm(onOpenSettings);
+  const settingsCtx = useUserSettingsContext();
   const menuRef = useRef<HTMLDivElement>(null);
   const accountRowRef = useRef<HTMLButtonElement>(null);
   const menuPortalRef = useRef<HTMLDivElement>(null);
@@ -423,9 +425,13 @@ export function Sidebar({
           className="sidebar-footer-account focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         >
           <span className="sidebar-nav-icon-slot">
-            <span className="ui-avatar h-8 w-8 text-xs font-semibold" aria-hidden>
-              {sidebarAccountInitials(user.displayName, user.email)}
-            </span>
+            <UserAvatar
+              userId={user.id}
+              email={user.email}
+              displayName={user.displayName}
+              profilePictureUrl={settingsCtx?.settings?.profilePictureUrl}
+              className="ui-avatar h-8 w-8 text-xs font-semibold"
+            />
           </span>
           <span className="sidebar-footer-text flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="truncate text-sm font-medium leading-tight text-[var(--foreground)]">
@@ -522,7 +528,11 @@ export function Sidebar({
               onClick={() => {
                 const { id } = chatMenuLayout;
                 setChatMenuLayout(null);
-                setDeleteId(id);
+                if (settingsCtx?.settings?.confirmBeforeDeleteChats === false) {
+                  void applyDelete(id);
+                } else {
+                  setDeleteId(id);
+                }
               }}
             >
               Delete chat

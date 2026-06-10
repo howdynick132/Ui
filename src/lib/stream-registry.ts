@@ -7,6 +7,7 @@
  */
 
 import type { ActiveStreamDeepResearchSnapshot } from "@/lib/active-chat-stream-store";
+import { clampConcurrentStreamsSetting } from "@/lib/concurrent-stream-limit";
 import { deepResearchPayloadFromWire } from "@/lib/chat-sse";
 import { mergeDeepResearchSseIntoState } from "@/lib/deep-research-stream-merge";
 
@@ -173,6 +174,10 @@ export type RegisterStreamInput = {
   assistantMessageId?: string | null;
 };
 
+export type RegisterStreamResult =
+  | { ok: true; entry: ActiveStreamEntry }
+  | { ok: false; reason: "stream_active" | "concurrent_limit" };
+
 /** Active generations across all chats (entries may remain after `endStream` until removal timer fires). */
 export function globalActiveStreamCount(): number {
   let n = 0;
@@ -182,11 +187,24 @@ export function globalActiveStreamCount(): number {
   return n;
 }
 
-export function registerStream(input: RegisterStreamInput): ActiveStreamEntry {
+/**
+ * Register an active generation. When `maxGlobalActive` is set, the limit is enforced
+ * atomically with registration (no await gap between check and insert).
+ */
+export function registerStream(
+  input: RegisterStreamInput,
+  options?: { maxGlobalActive?: number }
+): RegisterStreamResult {
   const { chatId, kind, model } = input;
   const existing = entries.get(chatId);
   if (existing?.status === "active") {
-    throw new Error("Stream already active for this chat");
+    return { ok: false, reason: "stream_active" };
+  }
+  if (options?.maxGlobalActive != null) {
+    const limit = clampConcurrentStreamsSetting(options.maxGlobalActive);
+    if (globalActiveStreamCount() >= limit) {
+      return { ok: false, reason: "concurrent_limit" };
+    }
   }
   if (existing?.removeTimer) {
     clearTimeout(existing.removeTimer);
@@ -222,7 +240,7 @@ export function registerStream(input: RegisterStreamInput): ActiveStreamEntry {
   };
   entries.set(chatId, entry);
   ensureCleanupInterval();
-  return entry;
+  return { ok: true, entry };
 }
 
 export function setStreamAssistantMessageId(chatId: string, id: string): void {

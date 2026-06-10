@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { hashPassword } from "@/lib/auth";
 import { loginIdentifierSchema, normalizeLoginIdentifier } from "@/lib/login-identifier";
 import { getAccountLoginThrottleBadge } from "@/lib/login-rate-limit";
+import { avatarPublicUrl } from "@/lib/avatar-storage";
 import prisma from "@/lib/prisma";
 
 const postSchema = z.object({
@@ -26,6 +27,7 @@ async function listUsersWithThrottleFlags() {
       id: true,
       email: true,
       displayName: true,
+      profilePicturePath: true,
       isAdmin: true,
       createdAt: true,
     },
@@ -35,6 +37,9 @@ async function listUsersWithThrottleFlags() {
     id: u.id,
     email: u.email,
     displayName: u.displayName,
+    profilePictureUrl: u.profilePicturePath
+      ? `${avatarPublicUrl(u.id)}?v=${encodeURIComponent(u.profilePicturePath)}`
+      : null,
     isAdmin: u.isAdmin,
     createdAt: u.createdAt.toISOString(),
     loginBlocked: badges[i]?.loginBlocked ?? false,

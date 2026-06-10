@@ -7,6 +7,9 @@ let cache: { row: AppConfig; at: number } | null = null;
 /** Call after any `appConfig` row mutation so the next read sees fresh data. */
 export function invalidateAppConfigCache(): void {
   cache = null;
+  void import("@/lib/ollama-inference-concurrency").then(({ invalidateOllamaInferenceLimitCache }) => {
+    invalidateOllamaInferenceLimitCache();
+  });
 }
 
 export async function getOrCreateAppConfig(): Promise<AppConfig> {

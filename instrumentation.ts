@@ -13,4 +13,13 @@ export async function register() {
   setTimeout(() => {
     void cleanupStaleStreamMessagesOnBoot();
   }, 0);
+
+  setTimeout(() => {
+    void (async () => {
+      const { getOrCreateAppConfig } = await import("./src/lib/app-config");
+      const { ensureOllamaNumParallelOnBoot } = await import("./src/lib/ollama-system-config");
+      const cfg = await getOrCreateAppConfig();
+      await ensureOllamaNumParallelOnBoot(cfg.maxConcurrentChatStreams);
+    })();
+  }, 2_000);
 }

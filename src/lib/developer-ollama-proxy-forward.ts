@@ -1,3 +1,4 @@
+import { createConcurrencySemaphore } from "@/lib/concurrent-stream-limit";
 import { envOllamaBase } from "@/lib/ollama";
 
 /** Encode path segments safely (already decoded from Next route). */
@@ -41,25 +42,15 @@ export async function prepareForwardBody(req: Request): Promise<PreparedBody> {
   return { body: req.body, model: null };
 }
 
-let forwardActive = 0;
-const forwardWaiters: Array<() => void> = [];
+const developerProxyForwardSlots = createConcurrencySemaphore();
 
 /** Process-wide limit for concurrent upstream Ollama forwards (waiting is not "queued" status). */
 export async function acquireDeveloperProxyForward(max: number | null | undefined): Promise<void> {
-  if (max == null || max <= 0) return;
-  if (forwardActive < max) {
-    forwardActive++;
-    return;
-  }
-  await new Promise<void>((resolve) => forwardWaiters.push(resolve));
-  forwardActive++;
+  await developerProxyForwardSlots.acquire(max);
 }
 
 export function releaseDeveloperProxyForward(max: number | null | undefined): void {
-  if (max == null || max <= 0) return;
-  forwardActive--;
-  const next = forwardWaiters.shift();
-  if (next) next();
+  developerProxyForwardSlots.release(max);
 }
 
 /** Best-effort before upstream response headers (matches route heuristics in isObservingNdjsonResponse). */

@@ -36,10 +36,11 @@ export async function runWebSearchForMessage(
   model: string,
   userMessage: string,
   conversationMessages: OllamaChatMessage[] | undefined,
-  numCtx: number
+  numCtx: number,
+  userSearchResultsAmount?: string | null
 ): Promise<WebSearchOrchestration> {
   const baseUrl = await resolveReachableSearxngBaseUrl(cfg);
-  const limit = webSearchResultLimit(cfg.webSearchAmount ?? "normal");
+  const limit = webSearchResultLimit(userSearchResultsAmount ?? cfg.webSearchAmount ?? "normal");
   const language = searxngLanguageFromConfig(
     cfg.webSearchRegionMode ?? "auto",
     cfg.webSearchRegion

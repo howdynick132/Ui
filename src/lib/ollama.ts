@@ -37,6 +37,13 @@ export function envTitleModelName(chatModel: string): string {
   return t && t.length > 0 ? t : chatModel;
 }
 
+/** Smaller/faster model for background memory extraction (falls back to title model, then chat model). */
+export function envMemoryExtractionModelName(chatModel: string): string {
+  const m = process.env.MEMORY_MODEL?.trim();
+  if (m) return m;
+  return envTitleModelName(chatModel);
+}
+
 /** Resolved Ollama HTTP base URL (environment / server default only). */
 export function effectiveOllamaBase(_user: User | null): string {
   void _user;

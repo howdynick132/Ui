@@ -1,11 +1,12 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ThemeName } from "@/lib/theme";
 import { useMatchMedia } from "@/lib/use-match-media";
 import { ShellNavProvider } from "@/contexts/shell-nav-context";
 import { ShellUserProvider } from "@/contexts/shell-user-context";
+import { UserSettingsProvider, useUserSettingsContext } from "@/contexts/user-settings-context";
 import { SearchPalette } from "./SearchPalette";
 import { SettingsModal } from "./SettingsModal";
 import { Sidebar } from "./Sidebar";
@@ -116,6 +117,88 @@ export function AppShell({
 
   return (
     <ShellUserProvider user={user}>
+      <UserSettingsProvider>
+        <AppShellInner
+          user={user}
+          theme={theme}
+          setTheme={setTheme}
+          navContextValue={navContextValue}
+          isWide={isWide}
+          collapsed={collapsed}
+          mobileNavOpen={mobileNavOpen}
+          searchPaletteOpen={searchPaletteOpen}
+          settingsOpen={settingsOpen}
+          sidebarChromeProps={sidebarChromeProps}
+          toggle={toggle}
+          closeMobileNav={closeMobileNav}
+          setSearchPaletteOpen={setSearchPaletteOpen}
+          setSettingsOpen={setSettingsOpen}
+        >
+          {children}
+        </AppShellInner>
+      </UserSettingsProvider>
+    </ShellUserProvider>
+  );
+}
+
+function AppShellInner({
+  user,
+  theme,
+  setTheme,
+  navContextValue,
+  isWide,
+  collapsed,
+  mobileNavOpen,
+  searchPaletteOpen,
+  settingsOpen,
+  sidebarChromeProps,
+  toggle,
+  closeMobileNav,
+  setSearchPaletteOpen,
+  setSettingsOpen,
+  children,
+}: {
+  user: ShellUser;
+  theme: ThemeName;
+  setTheme: (t: ThemeName) => void;
+  navContextValue: { openNav: () => void; closeNav: () => void; toggleNav: () => void };
+  isWide: boolean;
+  collapsed: boolean;
+  mobileNavOpen: boolean;
+  searchPaletteOpen: boolean;
+  settingsOpen: boolean;
+  sidebarChromeProps: {
+    user: ShellUser;
+    onOpenSearchPalette: () => void;
+    onOpenSettings: () => void;
+  };
+  toggle: () => void;
+  closeMobileNav: () => void;
+  setSearchPaletteOpen: (v: boolean) => void;
+  setSettingsOpen: (v: boolean) => void;
+  children: React.ReactNode;
+}) {
+  const settingsCtx = useUserSettingsContext();
+  const settingsCtxRef = useRef(settingsCtx);
+  settingsCtxRef.current = settingsCtx;
+  const handleSettingsThemeChange = useCallback((t: ThemeName) => {
+    setTheme(t);
+    settingsCtxRef.current?.updateLocal({ resolvedTheme: t });
+  }, [setTheme]);
+
+  useEffect(() => {
+    if (!user.isAdmin || !settingsCtx?.settings?.notifyServerAttention) return;
+    const id = window.setInterval(() => {
+      void (async () => {
+        const { pollServerAlerts, notifyServerAlert } = await import("@/lib/notification-service");
+        const alerts = await pollServerAlerts();
+        for (const a of alerts) notifyServerAlert(a);
+      })();
+    }, 120_000);
+    return () => window.clearInterval(id);
+  }, [user.isAdmin, settingsCtx?.settings?.notifyServerAttention]);
+
+  return (
       <ShellNavProvider value={navContextValue}>
         <ThemeRoot theme={theme} />
         <div className="flex h-dvh w-full overflow-hidden bg-[var(--background)]">
@@ -164,10 +247,9 @@ export function AppShell({
           <SettingsModal
             open={settingsOpen}
             onClose={() => setSettingsOpen(false)}
-            onResolvedThemeChange={setTheme}
+            onResolvedThemeChange={handleSettingsThemeChange}
           />
         </div>
       </ShellNavProvider>
-    </ShellUserProvider>
   );
 }
