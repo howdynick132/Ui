@@ -12,7 +12,22 @@ const fromEnv =
     .filter(Boolean) ?? [];
 
 const nextConfig: NextConfig = {
+  experimental: {
+    optimizePackageImports: [
+      "react-markdown",
+      "remark-gfm",
+      "remark-math",
+      "rehype-katex",
+      "katex",
+    ],
+  },
+  compiler: {
+    removeConsole:
+      process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
+  },
   allowedDevOrigins: [
+    "localhost",
+    "127.0.0.1",
     // Cloudflare Tunnel hosts (quick tunnels and common named tunnel domains)
     "*.trycloudflare.com",
     "*.cfargotunnel.com",

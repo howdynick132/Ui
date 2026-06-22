@@ -51,7 +51,7 @@ npm run start
 
 | Variable | Description |
 |----------|-------------|
-| `DATABASE_URL` | SQLite file URL, e.g. `file:./prisma/dev.db` |
+| `DATABASE_URL` | SQLite file URL relative to `prisma/schema.prisma`, e.g. `file:./dev.db` |
 | `OLLAMA_BASE_URL` | Ollama server base URL (no trailing slash) |
 | `SESSION_SECRET` | Reserved for future use; set a long random value in production |
 | `DEFAULT_OLLAMA_MODEL` | Optional default model name for **new** chats only (no hardcoded fallback) |

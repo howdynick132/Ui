@@ -2,16 +2,36 @@
 """
 Start the Local Chat Next.js app on 0.0.0.0:9090 for LAN access.
 Prerequisites: Node.js 20+, npm install, Prisma migrate (see README).
+
+On Windows, if `python launch.py` fails (broken Python on PATH), use:
+  launch.bat
+or:
+  py -3.12 launch.py
 """
 
 from __future__ import annotations
 
 import os
+import platform
+import shutil
 import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+IS_WINDOWS = platform.system() == "Windows"
+
+
+def run_cmd(cmd: list[str], *, cwd: Path, timeout: int | None = None, check: bool = False) -> subprocess.CompletedProcess:
+    """Run npm/npx reliably on Windows (.cmd shims need shell=True)."""
+    kwargs: dict = {"cwd": cwd, "check": check}
+    if timeout is not None:
+        kwargs["timeout"] = timeout
+    if IS_WINDOWS:
+        kwargs["shell"] = True
+        return subprocess.run(subprocess.list2cmdline(cmd), **kwargs)
+    return subprocess.run(cmd, **kwargs)
 
 
 def primary_lan_ip() -> str | None:
@@ -37,8 +57,30 @@ def ollama_port_open() -> bool:
         return False
 
 
+def stop_dev_server(port: int) -> None:
+    """Release port and Prisma engine DLL locks before regenerate (Windows EPERM)."""
+    if IS_WINDOWS:
+        run_cmd(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                (
+                    f"Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue "
+                    "| ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"
+                ),
+            ],
+            cwd=Path.cwd(),
+        )
+        time.sleep(2)
+        return
+    run_cmd(["fuser", "-k", f"{port}/tcp"], cwd=Path.cwd())
+
+
 def restart_ollama() -> None:
-    """Restart Ollama service to ensure clean GPU initialization."""
+    """Restart Ollama service to ensure clean GPU initialization (Linux systemd only)."""
+    if IS_WINDOWS or shutil.which("systemctl") is None:
+        return
     print()
     print("  Restarting Ollama service for GPU initialization...")
     try:
@@ -61,6 +103,12 @@ def main() -> None:
     if not pkg.is_file():
         print("Error: package.json not found. Run from project root.", file=sys.stderr)
         sys.exit(1)
+
+    env_file = root / ".env"
+    env_example = root / ".env.example"
+    if not env_file.is_file() and env_example.is_file():
+        env_file.write_text(env_example.read_text(encoding="utf-8"), encoding="utf-8")
+        print("  Created .env from .env.example")
 
     port = 9090
     host = "0.0.0.0"
@@ -90,7 +138,13 @@ def main() -> None:
             return False
 
     local_searx_script = root / "scripts" / "searxng" / "run-local.sh"
-    if not searxng_port_open() and os.environ.get("SKIP_LOCAL_SEARXNG_AUTOSTART") != "1" and local_searx_script.is_file():
+    if (
+        not IS_WINDOWS
+        and not searxng_port_open()
+        and os.environ.get("SKIP_LOCAL_SEARXNG_AUTOSTART") != "1"
+        and local_searx_script.is_file()
+        and shutil.which("bash") is not None
+    ):
         print()
         print(
             "  No SearXNG on 127.0.0.1:8000 — starting local instance "
@@ -138,19 +192,20 @@ def main() -> None:
     if os.environ.get("SKIP_OLLAMA_RESTART") != "1":
         restart_ollama()
 
-    # Keep Prisma client + SQLite in sync with schema (avoids stale client / missing columns).
-    gen = subprocess.run(["npx", "prisma", "generate"], cwd=root, check=False)
-    if gen.returncode != 0:
-        print("Warning: prisma generate failed — chat DB calls may error until you run: npx prisma generate", file=sys.stderr)
-    subprocess.run(["npx", "prisma", "db", "push", "--skip-generate"], cwd=root, check=False)
+    # Stale .next copied from Linux/macOS can break Turbopack junction creation on Windows.
+    next_cache = root / ".next"
+    migrated_marker = root / ".next-windows-migrated"
+    if IS_WINDOWS and next_cache.is_dir() and not migrated_marker.is_file():
+        shutil.rmtree(next_cache, ignore_errors=True)
+        migrated_marker.write_text("ok", encoding="utf-8")
 
-    # Delegate to npm so package.json controls next dev / flags
+    # Keep Prisma client + SQLite in sync with schema (avoids stale client / missing columns).
+    stop_dev_server(port)
+    run_cmd(["npx", "prisma", "db", "push", "--skip-generate"], cwd=root)
+
+    # Delegate to npm so package.json controls next dev / flags (predev runs prisma generate once).
     try:
-        subprocess.run(
-            ["npm", "run", "dev"],
-            cwd=root,
-            check=False,
-        )
+        run_cmd(["npm", "run", "dev"], cwd=root)
     except KeyboardInterrupt:
         pass
 

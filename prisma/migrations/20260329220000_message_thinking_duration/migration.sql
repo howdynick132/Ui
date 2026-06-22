@@ -1,1 +1,0 @@
--- Placeholder: thinking duration is stored in Message.responseMeta JSON in current schema.
